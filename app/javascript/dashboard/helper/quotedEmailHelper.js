@@ -104,19 +104,48 @@ export const extractPlainTextFromHtml = html => {
 };
 
 /**
+ * Extracts the real From address stored with the email
+ * @param {Object} lastEmail - Last email message object
+ * @returns {string} From address, or empty string
+ */
+const getEmailFromAddress = lastEmail => {
+  const contentAttributes =
+    lastEmail?.contentAttributes || lastEmail?.content_attributes || {};
+  const from = contentAttributes.email?.from;
+  const fromAddress = Array.isArray(from) ? from[0] : '';
+  return fromAddress && fromAddress.trim() ? fromAddress.trim() : '';
+};
+
+// Incoming emails on a thread are all stored with the conversation contact as
+// sender, even when a CC'd participant wrote them. A name is only trusted
+// when its email matches the real From address.
+const matchesFromAddress = (email, fromAddress) =>
+  !fromAddress || email?.trim().toLowerCase() === fromAddress.toLowerCase();
+
+/**
  * Extracts sender name from email message
  * @param {Object} lastEmail - Last email message object
  * @param {Object} contact - Contact object
  * @returns {string} Sender name
  */
 export const getEmailSenderName = (lastEmail, contact) => {
+  const fromAddress = getEmailFromAddress(lastEmail);
+
   const senderName = lastEmail?.sender?.name;
-  if (senderName && senderName.trim()) {
+  if (
+    senderName &&
+    senderName.trim() &&
+    matchesFromAddress(lastEmail?.sender?.email, fromAddress)
+  ) {
     return senderName.trim();
   }
 
   const contactName = contact?.name;
-  return contactName && contactName.trim() ? contactName.trim() : '';
+  return contactName &&
+    contactName.trim() &&
+    matchesFromAddress(contact?.email, fromAddress)
+    ? contactName.trim()
+    : '';
 };
 
 /**
@@ -126,20 +155,14 @@ export const getEmailSenderName = (lastEmail, contact) => {
  * @returns {string} Sender email address
  */
 export const getEmailSenderEmail = (lastEmail, contact) => {
+  const fromAddress = getEmailFromAddress(lastEmail);
+  if (fromAddress) {
+    return fromAddress;
+  }
+
   const senderEmail = lastEmail?.sender?.email;
   if (senderEmail && senderEmail.trim()) {
     return senderEmail.trim();
-  }
-
-  const contentAttributes =
-    lastEmail?.contentAttributes || lastEmail?.content_attributes || {};
-  const emailMeta = contentAttributes.email || {};
-
-  if (Array.isArray(emailMeta.from) && emailMeta.from.length > 0) {
-    const fromAddress = emailMeta.from[0];
-    if (fromAddress && fromAddress.trim()) {
-      return fromAddress.trim();
-    }
   }
 
   const contactEmail = contact?.email;

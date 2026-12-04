@@ -260,6 +260,54 @@ describe('quotedEmailHelper', () => {
       expect(buildQuotedEmailHeaderFromContact(null, {})).toBe('');
       expect(buildQuotedEmailHeaderFromContact({}, {})).toBe('');
     });
+
+    // Every incoming email on a thread is stored with the conversation
+    // contact as sender, even when someone else (e.g. a CC'd person) wrote it.
+    describe('when the email was sent by someone other than the contact', () => {
+      const contact = { name: 'Sachin Biradar', email: 'sachin@example.com' };
+      const lastEmail = {
+        message_type: 0,
+        sender: { name: 'Sachin Biradar', email: 'sachin@example.com' },
+        contentAttributes: {
+          email: {
+            date: '2026-12-01T10:38:00Z',
+            from: ['datta@example.com'],
+          },
+        },
+      };
+
+      it('attributes the quote to the real sender, not the contact', () => {
+        const result = buildQuotedEmailHeaderFromContact(lastEmail, contact);
+        expect(result).toContain('<datta@example.com> wrote:');
+        expect(result).not.toContain('Sachin');
+        expect(result).not.toContain('sachin@example.com');
+      });
+
+      it('getEmailSenderEmail returns the real From address', () => {
+        expect(getEmailSenderEmail(lastEmail, contact)).toBe(
+          'datta@example.com'
+        );
+      });
+
+      it('getEmailSenderName does not borrow the contact name', () => {
+        expect(getEmailSenderName(lastEmail, contact)).toBe('');
+      });
+    });
+
+    it('keeps the sender name when the From address is the sender', () => {
+      const lastEmail = {
+        sender: { name: 'Datta Mahadik', email: 'datta@example.com' },
+        contentAttributes: {
+          email: {
+            date: '2026-12-01T10:38:00Z',
+            from: ['Datta@Example.com'],
+          },
+        },
+      };
+      const result = buildQuotedEmailHeaderFromContact(lastEmail, {});
+      expect(result).toContain('Datta Mahadik <');
+      expect(result).toContain('wrote:');
+    });
   });
 
   describe('buildQuotedEmailHeaderFromInbox', () => {
