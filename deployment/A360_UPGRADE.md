@@ -19,7 +19,7 @@ not lost — it stays in the mailbox and is fetched after the restart.
 ## Upgrade (one command)
 
 ```bash
-curl -fsSLo /root/a360_upgrade.sh https://raw.githubusercontent.com/a360-RnD/chatwoot/a360/v4.19.1/deployment/a360_upgrade.sh
+curl -fsSLo /root/a360_upgrade.sh https://raw.githubusercontent.com/a360-RnD/chatwoot/8e585a46c/deployment/a360_upgrade.sh
 sudo bash /root/a360_upgrade.sh
 ```
 
@@ -48,7 +48,12 @@ Then log in to Chatwoot in the browser and open one email conversation.
 ## ROLLBACK (only if something goes wrong)
 
 Database migrations only move forward, so a rollback needs both the old code **and** the
-database backup.
+database backup. The database must be dropped and recreated before the restore — restoring
+on top of the upgraded database leaves the new tables behind and breaks any later upgrade.
+
+The commands below assume the standard install: local PostgreSQL, database
+`chatwoot_production` owned by user `chatwoot` (check `POSTGRES_DATABASE` in
+`/home/chatwoot/chatwoot/.env`).
 
 ```bash
 sudo systemctl stop chatwoot.target
@@ -58,8 +63,10 @@ BK=$(ls -d /root/chatwoot-backup-* | tail -1)      # the backup made by the scri
 sudo -i -u chatwoot bash -lc 'cd chatwoot && git checkout v4.9.1 && bundle && pnpm i && \
   rake assets:precompile RAILS_ENV=production NODE_OPTIONS="--max-old-space-size=4096 --openssl-legacy-provider"'
 
-# 2. database back (use the POSTGRES_* values from /home/chatwoot/chatwoot/.env)
-PGPASSWORD=<password> pg_restore --clean --if-exists -h <host> -U <user> -d chatwoot_production "$BK/chatwoot.dump"
+# 2. database back
+sudo -u postgres dropdb chatwoot_production
+sudo -u postgres createdb -O chatwoot chatwoot_production
+sudo -u postgres pg_restore -d chatwoot_production "$BK/chatwoot.dump"
 
 sudo systemctl start chatwoot.target
 curl -s http://localhost:3000/api          # -> "version":"4.9.1"
